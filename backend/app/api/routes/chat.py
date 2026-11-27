@@ -1,23 +1,28 @@
 import json
 from uuid import UUID
 
+import git
+import redis.asyncio as redis
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-import redis.asyncio as redis
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user, get_db, get_redis
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.middleware.rate_limit import enforce_rate_limit
 from app.models.conversation import MessageRole
+from app.models.repository import IndexStatus
 from app.models.user import User
-from app.repositories.conversation_repository import ConversationRepository
-from app.repositories.repository_repository import RepositoryRepository
 from app.rag.chain import run_rag_stream
 from app.rag.summarizer import maybe_summarize
+from app.rag.vector_store import indexed_chunks
+from app.repositories.conversation_repository import ConversationRepository
+from app.repositories.repository_repository import RepositoryRepository
 from app.schemas.chat import AskRequest, ConversationOut
 from app.services.cache_service import CacheService
+from app.utils.source_reader import read_source_file
 
 router = APIRouter(tags=["chat"])
 logger = get_logger(__name__)
@@ -57,10 +62,34 @@ async def ask(
     if repository is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repository not found")
 
+    exact_chunks = None
+    if payload.selected_range:
+        selection = payload.selected_range
+        if repository.index_status != IndexStatus.COMPLETED or repository.commit_sha != selection.commit_sha:
+            raise HTTPException(409, "Indexed commit changed; reopen the file")
+        if selection.end_line < selection.start_line or selection.end_line - selection.start_line >= 200:
+            raise HTTPException(422, "Select between 1 and 200 lines")
+        def load_selection():
+            if not next(indexed_chunks(str(repository.id), selection.commit_sha, selection.file_path), None):
+                raise FileNotFoundError("File is not indexed")
+            return read_source_file(str(repository.id), selection.commit_sha, selection.file_path)
+        try:
+            content = await run_in_threadpool(load_selection)
+        except (OSError, ValueError, git.exc.GitError) as exc:
+            raise HTTPException(409, "Indexed source unavailable; reopen or re-index the repository") from exc
+        lines = content.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        if selection.end_line > len(lines):
+            raise HTTPException(422, "Selection exceeds file length")
+        text = "\n".join(lines[selection.start_line - 1:selection.end_line])
+        if len(text.encode("utf-8")) > 6000:
+            raise HTTPException(422, "Selection too large; select a smaller block")
+        exact_chunks = [{"file_path": selection.file_path, "start_line": selection.start_line,
+                         "end_line": selection.end_line, "text": text, "commit_sha": selection.commit_sha}]
+
     conv_dal = ConversationRepository(db)
     if payload.conversation_id:
         conversation = await conv_dal.get_owned(payload.conversation_id, current_user.id)
-        if conversation is None:
+        if conversation is None or conversation.repository_id != payload.repository_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
     else:
         conversation = await conv_dal.create(
@@ -79,12 +108,13 @@ async def ask(
 
     # Only cache the default Q&A mode; the other modes are less repetitive
     # and cheap to skip caching for.
-    if payload.mode == "ask_codebase":
+    cacheable = payload.mode == "ask_codebase" and not payload.selected_range and not payload.file_paths and not payload.file_path and not payload.conversation_id
+    if cacheable:
         cached = await cache.get(str(payload.repository_id), repository.commit_sha, payload.question)
         if cached:
             async def _cached_stream():
                 yield f"data: {json.dumps({'type': 'token', 'content': cached['answer']})}\n\n"
-                yield f"data: {json.dumps({'type': 'done', 'source_references': cached['source_references'], 'cached': True})}\n\n"
+                yield f"data: {json.dumps({'type': 'done', 'source_references': cached['source_references'], 'cached': True, 'conversation_id': str(conversation.id)})}\n\n"
 
             await conv_dal.add_message(
                 conversation_id=conversation.id,
@@ -99,12 +129,14 @@ async def ask(
     total_count = await conv_dal.count_messages(conversation.id)
 
     token_stream, rag_result = await run_rag_stream(
-        mode=payload.mode,
+        mode="ask_codebase" if exact_chunks else payload.mode,
         question=payload.question,
         repository_id=str(payload.repository_id),
-        summary=conversation.summary,
-        history_rows=history_rows[:-1],  # exclude the message we just added
+        summary=None if payload.file_paths or exact_chunks else conversation.summary,
+        history_rows=[] if payload.file_paths or exact_chunks else history_rows[:-1],  # exclude the message we just added
         file_path=payload.file_path,
+        file_paths=payload.file_paths,
+        exact_chunks=exact_chunks,
     )
 
     async def event_generator():
@@ -129,7 +161,7 @@ async def ask(
             source_references=rag_result.source_references,
         )
 
-        if payload.mode == "ask_codebase" and rag_result.context_used:
+        if cacheable and rag_result.context_used:
             await cache.set(
                 str(payload.repository_id),
                 repository.commit_sha,
@@ -148,7 +180,7 @@ async def ask(
 
         await db.commit()
 
-        yield f"data: {json.dumps({'type': 'done', 'source_references': rag_result.source_references, 'conversation_id': str(conversation.id)})}\n\n"
+        yield f"data: {json.dumps({'type': 'done', 'source_references': rag_result.source_references, 'conversation_id': str(conversation.id), 'source_locations': [{'file_path': c['file_path'], 'start_line': c['start_line'], 'end_line': c['end_line'], 'commit_sha': c.get('commit_sha'), 'exact': bool(exact_chunks)} for c in rag_result.chunks]})}\n\n"
 
     return StreamingResponse(
         event_generator(),

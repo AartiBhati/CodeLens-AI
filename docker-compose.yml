@@ -86,8 +86,10 @@ services:
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       QDRANT_HOST: qdrant
+      GITHUB_CLONE_DIR: /home/appuser/repositories
     volumes:
       - hf_cache:/home/appuser/.cache/huggingface
+      - repository_data:/home/appuser/repositories:ro
     ports:
       - "8000:8000"
     depends_on:
@@ -111,8 +113,10 @@ services:
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       QDRANT_HOST: qdrant
+      GITHUB_CLONE_DIR: /home/appuser/repositories
     volumes:
       - hf_cache:/home/appuser/.cache/huggingface
+      - repository_data:/home/appuser/repositories
     depends_on:
       postgres:
         condition: service_healthy
@@ -138,3 +142,4 @@ volumes:
   redis_data:
   qdrant_data:
   hf_cache:
+  repository_data:

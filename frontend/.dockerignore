@@ -1,0 +1,10 @@
+
+node_modules
+dist
+coverage
+.git
+src-backup
+.env
+.env.*
+*.log
+*.tar.gz

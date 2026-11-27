@@ -26,6 +26,7 @@ def retrieve(
     repository_id: str,
     top_k: int | None = None,
     file_path_contains: str | None = None,
+    file_paths: list[str] | None = None,
 ) -> list[dict]:
     top_k = top_k or settings.RETRIEVAL_TOP_K
     embedder = get_embedding_model()
@@ -37,6 +38,7 @@ def retrieve(
         repository_id=repository_id,
         top_k=top_k * 3,
         file_path_contains=file_path_contains,
+        file_paths=file_paths,
     )
 
     for c in candidates:

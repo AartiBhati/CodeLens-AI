@@ -110,6 +110,7 @@ def similarity_search(
     repository_id: str,
     top_k: int,
     file_path_contains: str | None = None,
+    file_paths: list[str] | None = None,
 ) -> list[dict]:
     client = get_qdrant_client()
     ensure_collection()
@@ -117,7 +118,9 @@ def similarity_search(
     must_conditions = [
         qmodels.FieldCondition(key="repository_id", match=qmodels.MatchValue(value=repository_id))
     ]
-    if file_path_contains:
+    if file_paths:
+        must_conditions.append(qmodels.FieldCondition(key="file_path", match=qmodels.MatchAny(any=file_paths)))
+    elif file_path_contains:
         must_conditions.append(
             qmodels.FieldCondition(key="file_path", match=qmodels.MatchText(text=file_path_contains))
         )
@@ -130,3 +133,22 @@ def similarity_search(
         with_payload=True,
     )
     return [{"score": r.score, **r.payload} for r in results]
+
+
+def indexed_chunks(repository_id: str, commit_sha: str, path: str | None = None):
+    ensure_collection()
+    conditions = [qmodels.FieldCondition(key=k, match=qmodels.MatchValue(value=v))
+                  for k, v in (("repository_id", repository_id), ("commit_sha", commit_sha))]
+    if path is not None:
+        conditions.append(qmodels.FieldCondition(key="file_path", match=qmodels.MatchValue(value=path)))
+    offset = None
+    while True:
+        points, offset = get_qdrant_client().scroll(
+            collection_name=settings.QDRANT_COLLECTION, scroll_filter=qmodels.Filter(must=conditions),
+            limit=256, offset=offset, with_vectors=False,
+            with_payload=["file_path"] if path is None else ["text", "start_line", "end_line", "file_path"],
+        )
+        for point in points:
+            yield point.payload or {}
+        if offset is None:
+            break

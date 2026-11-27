@@ -11,7 +11,6 @@ manual re-index CLI.
 import time
 from dataclasses import dataclass
 
-from app.core.config import settings
 from app.core.logging import get_logger
 from app.rag.chunking import chunk_file
 from app.rag.embeddings import get_embedding_model
@@ -94,7 +93,8 @@ def index_repository(
 
 
 def _guess_language(file_path: str) -> str | None:
-    from app.utils.language_detect import EXTENSION_LANGUAGE_MAP
     from pathlib import Path
+
+    from app.utils.language_detect import EXTENSION_LANGUAGE_MAP
 
     return EXTENSION_LANGUAGE_MAP.get(Path(file_path).suffix.lower())

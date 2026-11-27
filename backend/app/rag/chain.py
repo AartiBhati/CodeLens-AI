@@ -59,17 +59,20 @@ async def run_rag_stream(
     summary: str | None,
     history_rows: list,
     file_path: str | None = None,
+    file_paths: list[str] | None = None,
+    exact_chunks: list[dict] | None = None,
 ) -> tuple[AsyncIterator[str], RagResult]:
     """Runs retrieval synchronously (fast, local network call to Qdrant),
     then returns an async token stream from the LLM plus the retrieval
     metadata needed to persist source references."""
 
-    chunks = retrieve(
+    chunks = exact_chunks if exact_chunks is not None else retrieve(
         question=question,
         repository_id=repository_id,
         file_path_contains=file_path,
+        file_paths=file_paths,
     )
-    relevant_chunks = [c for c in chunks if c["score"] >= MIN_RELEVANCE_SCORE]
+    relevant_chunks = chunks if exact_chunks is not None else [c for c in chunks if c["score"] >= MIN_RELEVANCE_SCORE]
 
     if not relevant_chunks:
         async def _no_evidence_stream():
@@ -86,7 +89,7 @@ async def run_rag_stream(
         "question": question,
         "summary": summary or "None yet.",
         "history": _history_to_messages(history_rows),
-        "file_path": file_path or "",
+        "file_path": ", ".join(file_paths or []) or file_path or "",
     }
     # Prompts that don't use every placeholder simply ignore extras.
     formatted = prompt_template.invoke(

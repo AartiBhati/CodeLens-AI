@@ -10,15 +10,22 @@ export default function ProjectDetail() {
   const [githubUrl, setGithubUrl] = useState("");
   const [branch, setBranch] = useState("main");
   const [connecting, setConnecting] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [reindexing, setReindexing] = useState(null);
   const [error, setError] = useState("");
 
   async function loadAll() {
-    const [projectRes, reposRes] = await Promise.all([
-      client.get(`/projects/${projectId}`),
-      client.get(`/projects/${projectId}/repositories`),
-    ]);
-    setProject(projectRes.data);
-    setRepos(reposRes.data);
+    try {
+      const [projectRes, reposRes] = await Promise.all([
+        client.get(`/projects/${projectId}`),
+        client.get(`/projects/${projectId}/repositories`),
+      ]);
+      setProject(projectRes.data);
+      setRepos(reposRes.data);
+      setLoadError("");
+    } catch {
+      setLoadError("Could not load project.");
+    }
   }
 
   useEffect(() => {
@@ -42,47 +49,70 @@ export default function ProjectDetail() {
       setGithubUrl("");
       await loadAll();
     } catch (err) {
-      setError(err.response?.data?.detail ?? "Could not connect repository");
+      setError(
+        (typeof err.response?.data?.detail === "string" ? err.response.data.detail : null) ??
+          "Could not connect repository"
+      );
     } finally {
       setConnecting(false);
     }
   }
 
   async function handleReindex(repoId) {
-    await client.post(`/repositories/${repoId}/index`);
-    await loadAll();
+    setReindexing(repoId);
+    setError("");
+    try {
+      await client.post(`/repositories/${repoId}/index`);
+      await loadAll();
+    } catch {
+      setError("Could not start indexing.");
+    } finally {
+      setReindexing(null);
+    }
   }
 
-  if (!project) return <main className="p-10 text-slate-400">Loading…</main>;
+  if (!project && loadError)
+    return (
+      <main className="p-10">
+        <p role="alert">{loadError}</p>
+        <button onClick={loadAll} className="primary-button mt-4">
+          Retry
+        </button>
+      </main>
+    );
+  if (!project) return <main className="p-10 text-muted">Loading…</main>;
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-10">
-      <Link to="/" className="text-sm text-slate-400 hover:text-slate-200">
+      <Link to="/dashboard" className="text-sm text-muted hover:text-zinc-200">
         ← Projects
       </Link>
-      <h1 className="mt-2 text-2xl font-semibold text-slate-100">{project.name}</h1>
-      {project.description && <p className="mt-1 text-slate-400">{project.description}</p>}
+      <h1 className="mt-2 text-2xl font-semibold text-zinc-100">{project.name}</h1>
+      {project.description && <p className="mt-1 text-muted">{project.description}</p>}
 
-      <form onSubmit={handleConnect} className="mt-8 rounded-lg border border-slate-800 bg-slate-900 p-5">
-        <h2 className="mb-3 text-sm font-medium text-slate-300">Connect a repository</h2>
+      <form
+        onSubmit={handleConnect}
+        className="mt-8 rounded-2xl border border-border bg-surface p-5"
+      >
+        <h2 className="mb-3 text-sm font-medium text-zinc-300">Connect a repository</h2>
         <div className="flex flex-col gap-3 sm:flex-row">
           <input
             required
             placeholder="https://github.com/org/repo"
             value={githubUrl}
             onChange={(e) => setGithubUrl(e.target.value)}
-            className="flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-brand-500 focus:outline-none"
+            className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-zinc-100 focus:border-brand-500 focus:outline-none"
           />
           <input
             placeholder="branch"
             value={branch}
             onChange={(e) => setBranch(e.target.value)}
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-brand-500 focus:outline-none sm:w-32"
+            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-zinc-100 focus:border-brand-500 focus:outline-none sm:w-32"
           />
           <button
             type="submit"
             disabled={connecting}
-            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 transition"
+            className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 transition"
           >
             {connecting ? "Connecting…" : "Connect & index"}
           </button>
@@ -91,16 +121,28 @@ export default function ProjectDetail() {
       </form>
 
       <div className="mt-6 space-y-3">
+        <h2 className="text-lg font-semibold">Repositories ({repos.length})</h2>
+        {loadError && (
+          <p role="alert" className="text-red-400">
+            {loadError}
+          </p>
+        )}
+        {!repos.length && (
+          <p className="panel p-6 text-muted">Connect your first repository to get started.</p>
+        )}
         {repos.map((r) => (
           <div
             key={r.id}
-            className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 p-4"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-4"
           >
             <div>
-              <Link to={`/repositories/${r.id}`} className="font-medium text-slate-100 hover:text-brand-400">
+              <Link
+                to={`/repositories/${r.id}`}
+                className="font-medium text-zinc-100 hover:text-brand-400"
+              >
                 {r.github_url.replace("https://github.com/", "")}
               </Link>
-              <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+              <div className="mt-1 flex items-center gap-2 text-xs text-zinc-400">
                 <span>{r.branch}</span>
                 {r.primary_language && <span>· {r.primary_language}</span>}
                 <span>· {r.chunk_count} chunks</span>
@@ -109,15 +151,16 @@ export default function ProjectDetail() {
             <div className="flex items-center gap-3">
               <IndexStatusBadge status={r.index_status} />
               <button
+                disabled={reindexing !== null || ["queued", "indexing"].includes(r.index_status)}
                 onClick={() => handleReindex(r.id)}
-                className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 transition"
+                className="rounded-xl border border-border px-3 py-1.5 text-xs text-zinc-300 hover:bg-elevated transition"
               >
-                Re-index
+                {reindexing === r.id ? "Starting…" : "Re-index"}
               </button>
               {r.index_status === "completed" && (
                 <Link
                   to={`/repositories/${r.id}/chat`}
-                  className="rounded-md bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 transition"
+                  className="rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 transition"
                 >
                   Ask
                 </Link>

@@ -29,3 +29,25 @@ dist/
 # Local duplicate/archive
 CodeLens-AI/
 CodeLens-AI.zip
+
+# Additional Python artifacts
+venv/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+
+# Environment and secrets
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Temporary files and backups
+*.tar.gz
+*.zip
+*.bak
+*.log
+src-backup/
+
+# OS files
+Thumbs.db

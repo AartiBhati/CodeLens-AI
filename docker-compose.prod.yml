@@ -23,6 +23,9 @@ services:
   zookeeper:
     image: zookeeper:3.9
     restart: unless-stopped
+    volumes:
+      - zookeeper_data:/data
+      - zookeeper_datalog:/datalog
     networks:
       - codelens
 
@@ -62,6 +65,11 @@ services:
       - qdrant
     env_file:
       - .env
+    environment:
+      GITHUB_CLONE_DIR: /home/appuser/repositories
+    volumes:
+      - repository_data:/home/appuser/repositories:ro
+      - hf_cache:/home/appuser/.cache/huggingface
     expose:
       - "8000"
     networks:
@@ -77,6 +85,11 @@ services:
       - qdrant
     env_file:
       - .env
+    environment:
+      GITHUB_CLONE_DIR: /home/appuser/repositories
+    volumes:
+      - repository_data:/home/appuser/repositories:rw
+      - hf_cache:/home/appuser/.cache/huggingface
     networks:
       - codelens
 
@@ -99,3 +112,7 @@ volumes:
   redis_data:
   kafka_data:
   qdrant_data:
+  repository_data:
+  hf_cache:
+  zookeeper_data:
+  zookeeper_datalog:

@@ -8,6 +8,7 @@ image can run in dev, CI, and prod with different .env files.
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -115,6 +116,34 @@ class Settings(BaseSettings):
     RETRIEVAL_TOP_K: int = 8
     MAX_HISTORY_MESSAGES: int = 12
     HISTORY_SUMMARY_TRIGGER: int = 20
+
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        if self.ENV != "production":
+            return self
+
+        if (
+            len(self.JWT_SECRET_KEY) < 32
+            or self.JWT_SECRET_KEY.startswith("change-me")
+        ):
+            raise ValueError(
+                "Production requires a strong JWT_SECRET_KEY."
+            )
+
+        if self.POSTGRES_PASSWORD in {
+            "", "codelens", "password", "postgres", "test"
+        }:
+            raise ValueError(
+                "Production requires a secure PostgreSQL password."
+            )
+
+        if self.DEBUG:
+            raise ValueError(
+                "DEBUG must be disabled in production."
+            )
+
+        return self
 
 
 @lru_cache

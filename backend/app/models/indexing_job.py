@@ -1,12 +1,11 @@
 import uuid
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 from app.models.repository import IndexStatus
-from sqlalchemy import Enum
 
 
 class IndexingJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):

@@ -1,277 +1,378 @@
 # CodeLens AI
 
-**An AI-powered GitHub codebase intelligence platform.** Connect a repository, CodeLens indexes it asynchronously through an event-driven pipeline, and you can ask natural-language questions about the code — answered strictly from retrieved repository context (RAG), streamed token-by-token, with full conversation history.
+An AI-powered GitHub codebase intelligence platform that helps developers understand, explore, and interact with repositories using natural-language questions.
 
-This is a portfolio-grade backend/AI engineering project demonstrating clean architecture, event-driven design, RAG, caching, rate limiting, and DevOps automation end to end.
-
----
+CodeLens AI combines Retrieval-Augmented Generation (RAG), event-driven architecture, semantic code search, and an interactive code workspace.
 
 ## Features
 
-- 🔐 **JWT auth** — register/login/logout (Redis-backed token blacklist), bcrypt hashing, per-resource authorization
-- 📁 **Projects & repositories** — connect GitHub repos, track indexing status, chunk counts, commit SHAs
-- ⚡ **Event-driven indexing** — FastAPI publishes to Kafka and returns immediately with a job ID; a separate worker does the real work
-- 🧠 **Smart code chunking** — splits around function/class boundaries, not arbitrary character windows
-- 🟢 **Qdrant vector search** — metadata-filtered similarity search per repository, with lexical-overlap reranking
-- 📚 **RAG pipeline** — LangChain LCEL chain; refuses to answer outside retrieved context
-- 💬 **Persistent conversations** — history stored in Postgres, with automatic summarization once a thread gets long
-- 🤖 **6 AI features** — Ask Codebase, Explain File, Generate Documentation, Architecture Analyzer, Bug Investigation, Related Files
-- 🧰 **Agent tools** — `search_code`, `get_file`, `repository_tree`, `search_commit_history`, all repository-scoped
-- 📡 **Streaming** — Server-Sent Events, token-by-token, persisted after completion even if the client disconnects
-- 🔴 **Redis** — AI response cache (commit-scoped, invalidated on re-index) + per-user rate limiting (429 on excess)
-- 🧪 **Tested** — auth, authorization, CRUD, Kafka publish, worker idempotency, RAG retrieval, cache, rate limiting
-- 📦 **One-command startup** — `docker compose up --build` runs the entire stack
-- ⚙️ **Jenkins CI/CD** — checkout → deps → tests → frontend build → docker build → compose validation
+- Modern landing page and interactive dashboard
+- JWT authentication and resource-level authorization
+- Project and GitHub repository management
+- Asynchronous repository indexing using Apache Kafka
+- Function and class-aware code chunking
+- Semantic search using Qdrant vector database
+- Lexical reranking for improved code retrieval
+- Interactive repository file explorer
+- Single-file and multi-file AI querying
+- Monaco Editor with syntax highlighting
+- Exact source viewing from indexed Git commits
+- Selected-line AI querying
+- Clickable source citations
+- Real-time AI response streaming using SSE
+- Persistent conversations and history summarization
+- Redis caching, rate limiting and token blacklisting
+- Configurable LLM and embedding providers
+- Docker-based deployment and Jenkins CI/CD pipeline
 
----
-
-## Architecture
-
-```text
-                         React Frontend
-                               │
-                               ▼
-                        FastAPI API Layer
-                               │
-         ┌──────────────┬──────────────┬──────────────┐
-         ▼              ▼              ▼
-    PostgreSQL        Redis         GitHub API
-         │              │
-         │         Rate Limiter
-         │         Response Cache
-         │
-         ▼
-        Kafka  ← Event Bus
-         │
-         ▼
-   Repository Indexing Worker
-         │
-         ▼
-     Chunking Engine → Embedding Generator → Qdrant Vector DB
-         │
-         ▼
-     LangChain Retriever → LLM → Streaming AI Response
-```
-
-The API layer **never blocks** on indexing: `POST /repositories/{id}/index` publishes a `repository.index.requested` event to Kafka and returns `202 Accepted` with a job ID immediately. A dedicated worker process consumes that event, clones the repo, chunks and embeds the code, upserts vectors into Qdrant, and publishes `repository.index.completed` / `.failed`.
-
-See [`docs/system-design.md`](docs/system-design.md) for the reasoning behind every major decision.
-
----
-
-## Tech Stack
+## Technology Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React (Vite), Tailwind CSS, React Router, Axios |
-| Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy (async), Alembic |
-| AI | LangChain, OpenAI / Gemini (configurable), custom RAG pipeline |
-| Databases | PostgreSQL (transactional), Qdrant (vectors) |
-| Events | Apache Kafka + Kafka consumer worker |
-| Cache/Rate limit | Redis |
+| Frontend | React, Vite, Tailwind CSS, Framer Motion |
+| Code Editor | Monaco Editor |
+| Backend | Python, FastAPI, Pydantic |
+| ORM | SQLAlchemy Async |
+| Migrations | Alembic |
+| Database | PostgreSQL |
+| Vector Database | Qdrant |
+| Cache | Redis |
+| Message Broker | Apache Kafka |
+| AI Framework | LangChain |
+| LLM Providers | Groq, Hugging Face, OpenAI, Gemini |
+| Embeddings | BAAI/bge-small-en-v1.5 (default) |
+| Streaming | Server-Sent Events |
+| Reverse Proxy | Nginx |
 | DevOps | Docker, Docker Compose, Jenkins |
-| Testing | Pytest, httpx `ASGITransport`, fakeredis |
+| Testing | Pytest, HTTPX, Fakeredis |
 
----
+## System Architecture
 
-## Database Schema
+    React Frontend / Monaco Editor
+                 |
+                 v
+           Nginx Gateway
+                 |
+                 v
+            FastAPI API
+                 |
+        +--------+--------+
+        |        |        |
+    PostgreSQL Redis   Kafka
+                          |
+                          v
+                   Indexing Worker
+                          |
+                    GitHub Clone
+                          |
+                     Code Chunking
+                          |
+                     Embeddings
+                          |
+                          v
+                     Qdrant DB
 
-```
-users
- ├── id (uuid, pk), email (unique), hashed_password, full_name, is_active
- └── created_at, updated_at
+    AI Question
+         |
+         v
+    Query Embedding
+         |
+    Semantic Retrieval
+         |
+    Lexical Reranking
+         |
+    Context Construction
+         |
+         LLM
+         |
+    SSE Streaming Response
 
-projects
- ├── id (uuid, pk), owner_id (fk → users), name, description
- └── created_at, updated_at
+## Repository Indexing Workflow
 
-repositories
- ├── id (uuid, pk), project_id (fk → projects), github_url, branch, commit_sha
- ├── primary_language, index_status (enum), chunk_count, last_indexed_at
- └── created_at, updated_at
+1. The user connects a GitHub repository.
+2. FastAPI validates ownership and creates an indexing job.
+3. The API publishes the job to Kafka and returns HTTP 202.
+4. The indexing worker consumes the event.
+5. The worker clones the repository and identifies supported files.
+6. Source code is divided into meaningful chunks.
+7. Embeddings are generated and stored in Qdrant.
+8. Repository metadata and indexing status are updated in PostgreSQL.
+9. The repository becomes available for AI querying.
 
-indexing_jobs
- ├── id (uuid, pk), repository_id (fk → repositories), status (enum)
- ├── requested_commit_sha, chunks_indexed, error_message, duration_ms
- └── created_at, updated_at        -- id doubles as the Kafka idempotency key
-
-conversations
- ├── id (uuid, pk), repository_id (fk), user_id (fk), title, summary
- └── created_at, updated_at
-
-messages
- ├── id (uuid, pk), conversation_id (fk → conversations), role (enum)
- ├── content, source_references (string[]), token_usage (jsonb)
- └── created_at, updated_at
-```
-
-Every table uses UUID primary keys, foreign keys with `ON DELETE CASCADE`, indexes on FK/lookup columns, and `created_at`/`updated_at` timestamps. See `backend/alembic/versions/0001_initial_schema.py`.
-
----
+The asynchronous architecture prevents repository indexing from blocking HTTP requests.
 
 ## RAG Pipeline
 
-1. **User question** arrives via `POST /chat/ask`
-2. **Query embedding** — the question is embedded with the same model used to index the repo
-3. **Qdrant similarity search** — cosine similarity, filtered by `repository_id` (and optionally `file_path`)
-4. **Reranking** — vector score + a small lexical-overlap boost so exact identifier matches outrank near-misses
-5. **Relevance threshold** — if nothing clears the bar, the pipeline short-circuits to *"I couldn't find evidence in this repository."* without calling the LLM
-6. **Prompt construction** — mode-specific LangChain prompt template (ask/explain/docs/architecture/bug/related), with conversation history and rolling summary injected
-7. **LLM streaming** — tokens streamed to the client over SSE as they're generated
-8. **Source references** — every file path used as evidence is returned with the answer and persisted alongside the message
+1. Authenticate the user and validate repository ownership.
+2. Convert the question into an embedding.
+3. Retrieve repository-scoped code chunks from Qdrant.
+4. Apply lexical reranking and relevance filtering.
+5. Construct the prompt using retrieved code context.
+6. Generate an answer using the configured LLM.
+7. Stream the response using Server-Sent Events.
+8. Return source references and persist the conversation.
 
----
+The pipeline is designed to ground answers in repository context.
 
-## Kafka Event Flow
+## File-Aware AI Workspace
 
-| Topic | Producer | Consumer | Purpose |
-|---|---|---|---|
-| `repository.index.requested` | FastAPI | Worker | Kick off indexing without blocking the API |
-| `repository.index.completed` | Worker | (future consumers, e.g. notifications) | Signal successful indexing |
-| `repository.index.failed` | Worker | (future consumers) | Signal indexing failure with error detail |
-| `repository.updated` | (reserved) | (reserved) | Future: incremental re-index on webhook push events |
+The interactive workspace supports:
 
-The worker uses **manual offset commits** (commits only after successful processing) and an **`IndexingJob` row as an idempotency key** — if the same message is redelivered (Kafka's at-least-once guarantee), a job already marked `COMPLETED` is skipped rather than re-processed.
+- Browsing and searching repository files
+- Selecting multiple files as AI context
+- Viewing exact source code using Monaco Editor
+- Selecting specific lines of code
+- Asking questions about selected code
+- Navigating to source locations from AI citations
 
----
+Exact source files are retrieved from the indexed Git commit through a shared repository volume.
 
-## Redis Cache Strategy
+The worker has write access to this volume, while the backend mounts it read-only.
 
-- **AI response cache**: keyed on `(repository_id, commit_sha, sha256(normalized question))`, TTL-based, explicitly invalidated by the worker after every successful re-index (a new commit can change the correct answer).
-- **Rate limiting**: fixed-window `INCR` + `EXPIRE` per user per minute on `/chat/ask`; returns `429` with `Retry-After` when exceeded.
-- **Token blacklist**: `POST /auth/logout` blacklists the JWT's `jti` in Redis for its remaining lifetime — a stateless-JWT-compatible logout strategy that self-cleans via TTL.
+Selected-line queries bypass semantic retrieval and use the selected source code directly as context.
 
----
+## AI Capabilities
+
+- Ask Codebase
+- Explain File
+- Generate Documentation
+- Architecture Analyzer
+- Bug Investigation
+- Related Files
+
+## Database Design
+
+PostgreSQL stores application and transactional data:
+
+- users
+- projects
+- repositories
+- indexing_jobs
+- conversations
+- messages
+
+Qdrant stores code embeddings and associated metadata, including repository identifiers, file paths, commit SHAs and source line ranges.
+
+Redis handles response caching, rate limiting and JWT token blacklisting.
 
 ## Getting Started
 
-### 1. Configure environment
+### Prerequisites
 
-```bash
-cp .env.example .env
-# then set JWT_SECRET_KEY and HF_TOKEN (free: https://huggingface.co/settings/tokens)
-# Default provider is Hugging Face (free). To use OpenAI/Gemini instead, set LLM_PROVIDER
-# and the matching EMBEDDING_DIM (see .env.example).
-```
+- Docker
+- Docker Compose
+- Git
+- Supported AI provider credentials
 
-### 2. Start the full stack
+### Clone the repository
 
-```bash
-docker compose up --build
-```
+    git clone https://github.com/AartiBhati/CodeLens-AI.git
+    cd CodeLens-AI
 
-This starts: `postgres`, `redis`, `zookeeper`, `kafka`, `qdrant`, `backend` (runs Alembic migrations on boot), `worker`, `frontend`.
+### Configure environment variables
+
+    cp .env.example .env
+
+Configure the database credentials, JWT secret, chat provider and embedding settings.
+
+For Groq integration, configure:
+
+- LLM_PROVIDER=huggingface
+- HF_CHAT_BASE_URL=https://api.groq.com/openai/v1
+- HF_CHAT_MODEL
+- HF_CHAT_API_KEY
+
+See .env.example for the available configuration options.
+
+### Start the development environment
+
+    docker compose up -d --build
+
+### Apply database migrations
+
+    docker compose exec backend alembic upgrade head
+
+### Application endpoints
 
 - Frontend: http://localhost:5173
-- API docs (Swagger): http://localhost:8000/api/v1/docs
-- Health: http://localhost:8000/api/v1/health · Readiness: http://localhost:8000/api/v1/ready
+- API documentation: http://localhost:8000/api/v1/docs
+- Health check: http://localhost:8000/api/v1/health
+- Readiness check: http://localhost:8000/api/v1/ready
 
-### 3. Scale the worker horizontally
+## Testing
 
-```bash
-docker compose up --scale worker=3
-```
+Run backend tests in an isolated Docker environment:
 
-Kafka consumer groups automatically balance partitions across worker replicas.
+    docker compose -p codelens-test -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from backend-test
 
-### 4. Run tests
+Remove the isolated test environment:
 
-Tests need a real Postgres (the schema uses native `UUID`/`JSONB`/`ARRAY` types) and use `fakeredis` for Redis:
+    docker compose -p codelens-test -f docker-compose.test.yml down -v
 
-```bash
-docker compose up -d postgres redis
-cd backend
-pip install -r requirements.txt
-export TEST_DATABASE_URL=postgresql+asyncpg://codelens:codelens@localhost:5432/codelens_test
-pytest --cov=app
-```
+### Frontend validation
 
----
+    cd frontend
+    npm ci --include=dev
+    npm run lint
+    npm run format:check
+    npm run build
+    npm audit --omit=dev
 
-## API Overview
+### Latest Validation Results
 
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/v1/auth/register` | Create an account |
-| POST | `/api/v1/auth/login` | Get access/refresh tokens |
-| GET | `/api/v1/auth/me` | Current user |
-| POST | `/api/v1/auth/logout` | Blacklist current token |
-| POST | `/api/v1/projects` | Create a project |
-| GET | `/api/v1/projects` | List your projects |
-| POST | `/api/v1/projects/{id}/repositories` | Connect a GitHub repo |
-| POST | `/api/v1/repositories/{id}/index` | Trigger async indexing → `202` + job ID |
-| GET | `/api/v1/indexing-jobs/{id}` | Poll indexing job status |
-| POST | `/api/v1/chat/ask` | Streaming RAG Q&A (SSE) — rate limited |
-| GET | `/api/v1/conversations/{id}` | Fetch conversation + message history |
-| GET | `/api/v1/health` / `/api/v1/ready` | Liveness / readiness probes |
+| Check | Result |
+|---|---|
+| Backend tests | 51 passed |
+| Frontend linting | Passed |
+| Frontend formatting | Passed |
+| Production frontend build | Passed |
+| Frontend production dependency audit | 0 known vulnerabilities at validation time |
+| Production Docker images | Built successfully |
+| Local production smoke test | Passed |
 
-Full interactive schema at `/api/v1/docs` once running.
+## Production Deployment
 
----
+The production environment uses Nginx to serve the React application and reverse-proxy API requests, including SSE streaming.
 
-## Performance Optimizations
+### Build production images
 
-- **Redis caching** of repeated AI answers, scoped to the exact commit indexed
-- **Postgres indexes** on every foreign key and status/lookup column
-- **Connection pooling** (`pool_size`/`max_overflow` on the async engine, `pool_pre_ping` to avoid stale-connection errors)
-- **Async FastAPI** end to end — no blocking I/O in the request path
-- **Kafka asynchronous workers** — indexing never blocks the API, and workers scale horizontally
-- **Metadata-filtered vector search** — Qdrant payload indexes on `repository_id`/`file_path`/`language` keep filtered queries fast as the collection grows
-- **Top-K retrieval + reranking** — over-fetch 3x, rerank, truncate — balances recall and prompt size
-- **History summarization** — bounds prompt size on long conversations instead of sending the full transcript
+    docker build -t aartibhati/codelens-backend:latest ./backend
+    docker build -t aartibhati/codelens-worker:latest -f docker/worker.Dockerfile .
+    docker build -t aartibhati/codelens-frontend:latest ./frontend
 
----
+### Configure production environment
+
+- Set ENV=production.
+- Set DEBUG=false.
+- Generate a strong JWT secret.
+- Configure a strong PostgreSQL password.
+- Configure AI provider credentials.
+- Set DOCKERHUB_USERNAME and IMAGE_TAG.
+- Restrict CORS to the deployed frontend origin.
+
+For public repository access, leave the global GitHub token unset unless required.
+
+### Start production services
+
+    docker compose -f docker-compose.prod.yml up -d
+
+### Apply database migrations
+
+    docker compose -f docker-compose.prod.yml exec backend alembic upgrade head
+
+### Verify container status
+
+    docker compose -f docker-compose.prod.yml ps
+
+Configure HTTPS and firewall restrictions before exposing the application publicly.
+
+PostgreSQL, Redis, Kafka and Qdrant should remain accessible only through the internal Docker network.
+
+## Jenkins CI/CD Pipeline
+
+The Jenkins pipeline is configured with the following stages:
+
+1. Source checkout
+2. Backend dependency installation
+3. Backend linting
+4. Backend test infrastructure
+5. Pytest execution
+6. Frontend linting and formatting checks
+7. Frontend production build
+8. Docker image builds
+9. Docker Hub image publishing
+10. Production Compose validation
+
+Cloud deployment is currently a separate manual step.
 
 ## Security
 
-- JWT access/refresh tokens, bcrypt password hashing, Redis-backed logout blacklist
-- Every DB query for a project/repository/conversation is scoped to `owner_id`/`user_id` — cross-user access returns `404`, not `403`, to avoid leaking existence
-- GitHub tokens are only ever used server-side (worker container) and never returned to the frontend
-- CORS restricted via `CORS_ORIGINS` env var
-- Path-traversal guard on the `get_file` agent tool (can't escape the cloned repo root)
-- All secrets sourced from `.env` / Jenkins credentials — nothing hard-coded
+- JWT access and refresh tokens
+- Password hashing using bcrypt
+- Repository and conversation ownership validation
+- Redis-backed token blacklisting
+- API rate limiting
+- Environment-based credential configuration
+- Production configuration validation
+- Source path traversal protection
+- Git commit validation for exact source access
+- Read-only repository volume for the backend
+- Nginx security headers
+- Internal production service networking
 
----
+## Performance Optimizations
+
+- Asynchronous repository indexing
+- Repository-scoped vector search
+- Lexical reranking
+- Redis response caching
+- Database connection pooling
+- Database indexes
+- Configurable retrieval limits
+- Conversation history summarization
+- Streaming AI responses
+- Direct context retrieval for selected-line queries
 
 ## Project Structure
 
-```
-CodeLens-AI/
-├── frontend/              React (Vite) SPA
-├── backend/
-│   └── app/
-│       ├── api/routes/    HTTP endpoints
-│       ├── core/          config, security, logging
-│       ├── db/            engine/session, declarative base
-│       ├── models/        SQLAlchemy ORM models
-│       ├── schemas/       Pydantic request/response models
-│       ├── repositories/  data-access layer
-│       ├── services/      business logic (auth, cache, rate limit, indexing)
-│       ├── rag/           chunking, embeddings, vector store, retriever,
-│       │                  prompts, LCEL chain, tools, summarizer
-│       ├── workers/       Kafka producer + standalone consumer worker
-│       ├── middleware/    request logging, rate-limit dependency
-│       ├── utils/         GitHub parsing, language detection
-│       └── tests/         pytest suite
-├── docker/worker.Dockerfile
-├── docker-compose.yml
-├── Jenkinsfile
-├── .github/workflows/ci.yml
-└── docs/system-design.md
-```
+    CodeLens-AI/
+    |-- backend/
+    |   |-- alembic/
+    |   |-- app/
+    |   |   |-- api/
+    |   |   |-- core/
+    |   |   |-- db/
+    |   |   |-- middleware/
+    |   |   |-- models/
+    |   |   |-- rag/
+    |   |   |-- repositories/
+    |   |   |-- schemas/
+    |   |   |-- services/
+    |   |   |-- tests/
+    |   |   |-- utils/
+    |   |   |-- workers/
+    |   |-- Dockerfile
+    |-- frontend/
+    |   |-- src/
+    |   |   |-- api/
+    |   |   |-- components/
+    |   |   |-- context/
+    |   |   |-- pages/
+    |   |-- Dockerfile
+    |   |-- nginx.conf
+    |-- docker/
+    |-- docs/
+    |-- docker-compose.yml
+    |-- docker-compose.prod.yml
+    |-- docker-compose.test.yml
+    |-- docker-compose.ci.yml
+    |-- Jenkinsfile
+    |-- .env.example
+    |-- README.md
 
----
+## Current Limitations
+
+- Repository updates require re-indexing.
+- Exact source availability depends on the stored repository snapshot.
+- Retrieved source locations may be approximate.
+- AI response quality depends on retrieval quality and the configured model.
+- LLM providers may impose request and token limits.
 
 ## Future Improvements
 
-- Incremental indexing via GitHub webhooks (`repository.updated` topic is reserved for this)
-- LLM-based reranking (currently a cheap lexical-overlap heuristic on top of vector score)
-- Multi-tenant team/organization support beyond per-user ownership
-- Dead-letter topic for indexing jobs that exhaust retries
-- WebSocket fallback for streaming where SSE is proxied/blocked
+- Incremental indexing using GitHub webhooks
+- GitHub OAuth and per-user repository access
+- Team-based collaboration
+- Advanced semantic reranking
+- Automated cloud deployment
+- Application monitoring and observability
 
----
+## Documentation
 
-## Screenshots
+See [System Design](docs/system-design.md) for additional architectural details.
 
-*(placeholders — add screenshots of the dashboard, repository indexing status, and streaming chat UI here)*
+## Author
+
+Developed by Aarti Bhati.
+
+GitHub: https://github.com/AartiBhati

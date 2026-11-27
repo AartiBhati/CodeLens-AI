@@ -20,6 +20,7 @@ COPY . .
 
 RUN useradd --create-home appuser \
     && mkdir -p /home/appuser/.cache/huggingface \
+    && mkdir -p /home/appuser/repositories \
     && chown -R appuser:appuser /app /home/appuser
 ENV HF_HOME=/home/appuser/.cache/huggingface
 USER appuser

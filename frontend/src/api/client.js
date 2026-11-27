@@ -31,11 +31,24 @@ export default client;
  * doesn't support custom Authorization headers). Calls onToken for each
  * text chunk and onDone once with { source_references, conversation_id }.
  */
-export async function streamAsk({ repositoryId, conversationId, question, mode, filePath, onToken, onDone, onError }) {
+export async function streamAsk({
+  repositoryId,
+  conversationId,
+  question,
+  mode,
+  filePath,
+  filePaths,
+  selectedRange,
+  signal,
+  onToken,
+  onDone,
+  onError,
+}) {
   const token = localStorage.getItem("codelens_access_token");
 
   const response = await fetch("/api/v1/chat/ask", {
     method: "POST",
+    signal,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
@@ -46,6 +59,8 @@ export async function streamAsk({ repositoryId, conversationId, question, mode, 
       question,
       mode: mode ?? "ask_codebase",
       file_path: filePath ?? null,
+      file_paths: filePaths ?? [],
+      selected_range: selectedRange ?? null,
     }),
   });
 

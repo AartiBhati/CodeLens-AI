@@ -1,5 +1,6 @@
 from uuid import UUID
 
+import git
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +12,7 @@ from app.repositories.project_repository import ProjectRepository
 from app.repositories.repository_repository import RepositoryRepository
 from app.schemas.repository import IndexTriggerResponse, RepositoryCreate, RepositoryOut
 from app.utils.github_parser import validate_github_url
+from app.utils.source_reader import read_source_file
 from app.workers.kafka_producer import publish_event
 
 router = APIRouter(tags=["repositories"])
@@ -128,4 +130,59 @@ async def get_indexing_job(
         "chunks_indexed": job.chunks_indexed,
         "error_message": job.error_message,
         "duration_ms": job.duration_ms,
+    }
+
+
+@router.get("/repositories/{repository_id}/tree")
+async def repository_tree(repository_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from starlette.concurrency import run_in_threadpool
+
+    from app.rag.vector_store import indexed_chunks
+    repo = await RepositoryRepository(db).get_owned(repository_id, current_user.id)
+    if repo is None:
+        raise HTTPException(404, "Repository not found")
+    if repo.index_status != IndexStatus.COMPLETED or not repo.commit_sha:
+        raise HTTPException(409, "Repository must be indexed first")
+    paths = await run_in_threadpool(lambda: sorted({c["file_path"] for c in indexed_chunks(str(repository_id), repo.commit_sha) if c.get("file_path")}))
+    return {"files": paths}
+
+
+@router.get("/repositories/{repository_id}/file")
+async def repository_file(repository_id: UUID, path: str, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from starlette.concurrency import run_in_threadpool
+
+    from app.rag.vector_store import indexed_chunks
+    repo = await RepositoryRepository(db).get_owned(repository_id, current_user.id)
+    if repo is None:
+        raise HTTPException(404, "Repository not found")
+    if repo.index_status != IndexStatus.COMPLETED or not repo.commit_sha:
+        raise HTTPException(409, "Repository must be indexed first")
+    chunks = await run_in_threadpool(lambda: sorted(indexed_chunks(str(repository_id), repo.commit_sha, path), key=lambda c: c["start_line"]))
+    if not chunks:
+        raise HTTPException(404, "Indexed file not found")
+    try:
+        content = await run_in_threadpool(
+            read_source_file,
+            str(repository_id),
+            repo.commit_sha,
+            path,
+        )
+    except (
+        FileNotFoundError,
+        ValueError,
+        git.exc.GitError,
+    ):
+        content = None
+
+    return {
+        "path": path,
+        "chunks": chunks,
+        "content": content,
+        "commit_sha": repo.commit_sha,
+        "exact_source": content is not None,
+        "total_lines": (
+            len(content.splitlines())
+            if content is not None
+            else None
+        ),
     }

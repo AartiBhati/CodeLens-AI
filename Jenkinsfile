@@ -1,6 +1,10 @@
 pipeline {
     agent any
 
+    options {
+        disableConcurrentBuilds()
+    }
+
     environment {
         // Secrets are injected from Jenkins Credentials, never hard-coded.
         POSTGRES_USER        = credentials('codelens-postgres-user')
@@ -41,7 +45,7 @@ pipeline {
                     sh '''
                         . .venv/bin/activate
                         pip install ruff
-                        ruff check app || true
+                        ruff check app --select E4,E7,E9,F,I,B --ignore B008
                     '''
                 }
             }
@@ -92,7 +96,9 @@ pipeline {
             steps {
                 dir('frontend') {
                     sh '''
-                        npm ci
+                        npm ci --include=dev
+                        npm run lint
+                        npm run format:check
                         npm run build
                     '''
                 }
@@ -162,7 +168,7 @@ pipeline {
 
     post {
         always {
-            sh 'docker system prune -f || true'
+            echo 'Pipeline finished.'
         }
         failure {
             echo 'Pipeline failed - check stage logs above.'

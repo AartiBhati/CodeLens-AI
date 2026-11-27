@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import client from "../api/client";
 
 export default function Dashboard() {
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -12,9 +14,15 @@ export default function Dashboard() {
 
   async function loadProjects() {
     setLoading(true);
-    const res = await client.get("/projects");
-    setProjects(res.data);
-    setLoading(false);
+    try {
+      const res = await client.get("/projects");
+      setProjects(res.data);
+      setError("");
+    } catch {
+      setError("Could not load projects. Please retry.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -30,6 +38,8 @@ export default function Dashboard() {
       setDescription("");
       setShowForm(false);
       await loadProjects();
+    } catch {
+      setError("Could not create project.");
     } finally {
       setCreating(false);
     }
@@ -37,39 +47,63 @@ export default function Dashboard() {
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-100">Projects</h1>
-          <p className="text-sm text-slate-400">Connect a GitHub repository and start asking questions.</p>
+          <h1 className="text-3xl font-bold text-zinc-100">Projects</h1>
+          <p className="text-sm text-muted">
+            Connect a GitHub repository and start asking questions.
+          </p>
         </div>
         <button
           onClick={() => setShowForm((v) => !v)}
-          className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 transition"
+          className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 transition"
         >
           New project
         </button>
       </div>
 
+      <div className="panel mb-6 p-5">
+        <p className="text-sm text-muted">Total projects</p>
+        <p className="mt-2 text-3xl font-bold">{projects.length}</p>
+      </div>
+      {error && (
+        <div role="alert" className="mb-4 text-red-400">
+          {error}{" "}
+          <button onClick={loadProjects} className="underline">
+            Retry
+          </button>
+        </div>
+      )}
+      <input
+        aria-label="Search projects"
+        placeholder="Search projects..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="field mb-6"
+      />
       {showForm && (
-        <form onSubmit={handleCreate} className="mb-8 rounded-lg border border-slate-800 bg-slate-900 p-5 space-y-3">
+        <form
+          onSubmit={handleCreate}
+          className="mb-8 rounded-2xl border border-border bg-surface p-5 space-y-3"
+        >
           <input
             required
             placeholder="Project name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-brand-500 focus:outline-none"
+            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-zinc-100 focus:border-brand-500 focus:outline-none"
           />
           <textarea
             placeholder="Description (optional)"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-brand-500 focus:outline-none"
+            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-zinc-100 focus:border-brand-500 focus:outline-none"
             rows={2}
           />
           <button
             type="submit"
             disabled={creating}
-            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 transition"
+            className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50 transition"
           >
             {creating ? "Creating…" : "Create project"}
           </button>
@@ -77,23 +111,34 @@ export default function Dashboard() {
       )}
 
       {loading ? (
-        <p className="text-slate-400">Loading…</p>
+        <p className="text-muted">Loading…</p>
       ) : projects.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-800 p-10 text-center text-slate-400">
+        <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted">
           No projects yet. Create one to connect your first repository.
         </div>
+      ) : !projects.some((p) =>
+          `${p.name} ${p.description ?? ""}`.toLowerCase().includes(search.toLowerCase())
+        ) ? (
+        <p className="panel p-6 text-muted">No matching projects.</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((p) => (
-            <Link
-              key={p.id}
-              to={`/projects/${p.id}`}
-              className="rounded-lg border border-slate-800 bg-slate-900 p-5 hover:border-brand-600 transition"
-            >
-              <h3 className="font-medium text-slate-100">{p.name}</h3>
-              {p.description && <p className="mt-1 text-sm text-slate-400 line-clamp-2">{p.description}</p>}
-            </Link>
-          ))}
+          {projects
+            .filter((p) =>
+              `${p.name} ${p.description ?? ""}`.toLowerCase().includes(search.toLowerCase())
+            )
+            .map((p) => (
+              <Link
+                key={p.id}
+                to={`/projects/${p.id}`}
+                className="rounded-2xl border border-border bg-surface p-5 hover:border-brand-600 transition"
+              >
+                <p className="mb-4 text-xs font-mono text-brand-400">PROJECT ↗</p>
+                <h3 className="font-medium text-zinc-100">{p.name}</h3>
+                {p.description && (
+                  <p className="mt-1 text-sm text-muted line-clamp-2">{p.description}</p>
+                )}
+              </Link>
+            ))}
         </div>
       )}
     </main>

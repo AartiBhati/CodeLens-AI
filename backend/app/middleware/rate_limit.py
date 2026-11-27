@@ -3,7 +3,7 @@ from fastapi import Depends, HTTPException, status
 
 from app.api.deps import get_current_user, get_redis
 from app.models.user import User
-from app.services.rate_limiter import RateLimitExceeded, RateLimiter
+from app.services.rate_limiter import RateLimiter, RateLimitExceeded
 
 
 async def enforce_rate_limit(

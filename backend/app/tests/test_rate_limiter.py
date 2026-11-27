@@ -1,7 +1,7 @@
-import pytest
 import fakeredis.aioredis as fakeredis
+import pytest
 
-from app.services.rate_limiter import RateLimitExceeded, RateLimiter
+from app.services.rate_limiter import RateLimiter, RateLimitExceeded
 
 pytestmark = pytest.mark.asyncio
 

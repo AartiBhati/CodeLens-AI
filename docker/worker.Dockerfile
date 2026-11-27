@@ -17,9 +17,10 @@ RUN pip install -r requirements.txt
 
 COPY backend/ .
 
-RUN mkdir -p /tmp/codelens-repos && useradd --create-home appuser \
+RUN useradd --create-home appuser \
     && mkdir -p /home/appuser/.cache/huggingface \
-    && chown -R appuser:appuser /app /tmp/codelens-repos /home/appuser
+    && mkdir -p /home/appuser/repositories \
+    && chown -R appuser:appuser /app /home/appuser
 ENV HF_HOME=/home/appuser/.cache/huggingface
 USER appuser
 
