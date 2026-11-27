@@ -8,7 +8,7 @@ from app.core.config import settings
 @lru_cache
 def get_chat_model(streaming: bool = True) -> BaseChatModel:
     if settings.LLM_PROVIDER == "huggingface":
-        if not settings.HF_TOKEN:
+        if not (settings.HF_CHAT_API_KEY or settings.HF_TOKEN):
             raise ValueError(
                 "HF_TOKEN is not set. Create a free token at "
                 "https://huggingface.co/settings/tokens and add it to .env"
@@ -19,7 +19,7 @@ def get_chat_model(streaming: bool = True) -> BaseChatModel:
 
         return ChatOpenAI(
             model=settings.HF_CHAT_MODEL,
-            api_key=settings.HF_TOKEN,
+            api_key=settings.HF_CHAT_API_KEY or settings.HF_TOKEN,
             base_url=settings.HF_CHAT_BASE_URL,
             streaming=streaming,
             temperature=0.1,

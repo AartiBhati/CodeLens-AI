@@ -97,6 +97,7 @@ class Settings(BaseSettings):
     # a provider serves will work.
     HF_CHAT_MODEL: str = "Qwen/Qwen2.5-Coder-32B-Instruct"
     HF_CHAT_BASE_URL: str = "https://router.huggingface.co/v1"
+    HF_CHAT_API_KEY: str | None = None
     HF_CHAT_MAX_TOKENS: int = 1024
     # Embeddings: "local" runs sentence-transformers inside the container
     # (no network/quota needed after the first model download);
