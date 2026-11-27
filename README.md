@@ -4,6 +4,30 @@ An AI-powered GitHub codebase intelligence platform that helps developers unders
 
 CodeLens AI combines Retrieval-Augmented Generation (RAG), event-driven architecture, semantic code search, and an interactive code workspace.
 
+## 🎥 Project Demonstration
+
+Experience CodeLens AI in action — from asynchronous
+repository indexing to intelligent codebase conversations,
+real-time AI responses, and source-level exploration.
+
+[![CodeLens AI Project Demo](assets/demo-thumbnail.png)](https://youtu.be/BKLRyGfgXqY)
+
+<p align="center">
+  <a href="https://youtu.be/BKLRyGfgXqY">
+    <img src="https://img.shields.io/badge/Watch_Live_Demo-YouTube-red?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch Demo"/>
+  </a>
+</p>
+
+### Features Demonstrated
+
+- Project and repository management
+- Asynchronous repository indexing using Apache Kafka
+- RAG-powered codebase conversations
+- Real-time AI response streaming using SSE
+- Integrated file explorer and Monaco Editor
+- Selected-code querying
+- Interactive source citations
+
 ## Features
 
 - Modern landing page and interactive dashboard
